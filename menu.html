@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>WONDER COFFEE 線上點餐</title>
+<style>
+:root{--brown:#5D4037;--cream:#FAF5EE;--latte:#C7975C}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,'Noto Sans TC',sans-serif;background:var(--cream);color:#241A15}
+header{position:sticky;top:0;background:var(--brown);color:#fff;padding:12px 14px;font-weight:700;font-size:18px;letter-spacing:1px;z-index:10}
+header small{font-weight:400;font-size:12px;opacity:.8;letter-spacing:0}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;position:sticky;top:47px;background:var(--cream);z-index:9}
+.tab{flex:0 0 auto;padding:8px 14px;border-radius:20px;background:#fff;border:1px solid #e2d6c8;font-size:15px;color:#241A15}
+.tab.on{background:var(--brown);color:#fff;border-color:var(--brown)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 160px}
+.card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer}
+.card:active{transform:scale(.98)}
+.card .n{font-weight:600;font-size:16px;min-height:44px}
+.card .p{color:var(--brown);font-size:14px;margin-top:6px}
+#cart{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:none;z-index:20}
+#cart .row{display:flex;align-items:center;gap:10px}
+#cart .list{max-height:150px;overflow-y:auto;margin-bottom:8px}
+.ci{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #f2e9dd;font-size:14px}
+.ci .t{flex:1;min-width:0}
+.ci .o{color:#8d7b70;font-size:12px}
+.ci button{width:30px;height:30px;border-radius:8px;border:1px solid #ddd;background:#fff;font-size:16px}
+#total{font-size:20px;font-weight:700;color:var(--brown);flex:1}
+#send{background:var(--brown);color:#fff;border:none;border-radius:12px;padding:12px 22px;font-size:16px;font-weight:700}
+#send:disabled{opacity:.5}
+dialog{border:none;border-radius:14px;padding:0;width:min(92vw,420px)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.dlg{padding:16px}
+.dlg h3{margin:0 0 12px;font-size:18px}
+.opt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.opt button{flex:1;min-width:70px;padding:10px 8px;border-radius:10px;border:1px solid #ddd;background:#fff;font-size:15px;color:#241A15}
+.opt button.on{background:var(--brown);color:#fff;border-color:var(--brown)}
+.dlg .actions{display:flex;gap:8px;margin-top:8px}
+.dlg .actions button{flex:1;padding:12px;border-radius:10px;font-size:16px;border:none}
+.dlg .actions .ok{background:var(--brown);color:#fff;font-weight:700}
+.dlg .actions .no{background:#eee}
+.lbl{font-size:13px;color:#8d7b70;margin:8px 0 4px}
+#done{position:fixed;inset:0;background:var(--cream);display:none;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:30}
+#done .big{font-size:64px}
+</style>
+</head>
+<body>
+<header>WONDER COFFEE <small>線上點餐</small></header>
+<div class="tabs" id="tabs"></div>
+<div class="grid" id="grid"></div>
+<div id="cart">
+  <div class="list" id="clist"></div>
+  <div class="row"><div id="total">$0</div><button id="send" onclick="sendOrder()">送出訂單</button></div>
+</div>
+<dialog id="dlg"><div class="dlg">
+  <h3 id="dname"></h3>
+  <div id="dbody"></div>
+  <div class="actions"><button class="no" onclick="dlg.close()">取消</button><button class="ok" id="dadd">加入訂單</button></div>
+</div></dialog>
+<div id="done"><div><div class="big">☕</div><h2>訂單已送出！</h2><p>請稍候，店員確認後會為你結帳。</p><button onclick="location.reload()" style="margin-top:12px;padding:10px 20px;border-radius:10px;border:none;background:#5D4037;color:#fff;font-size:16px">再點一杯</button></div></div>
+<script>
+const MENU = __MENU_JSON__;
+const SHOP_KEY = '__SHOP_KEY__';
+const tabs = document.getElementById('tabs');
+const grid = document.getElementById('grid');
+const cartEl = document.getElementById('cart');
+const clist = document.getElementById('clist');
+const totalEl = document.getElementById('total');
+const sendBtn = document.getElementById('send');
+const dlg = document.getElementById('dlg');
+const dname = document.getElementById('dname');
+const dbody = document.getElementById('dbody');
+const dadd = document.getElementById('dadd');
+let cat = MENU.categories[0] || '';
+let cart = [];
+let cur = null;
+let sel = {temp:null,sweet:'正常',po:null};
+function money(n){ return '$' + n; }
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function priceLabel(it){
+  if (it.priceOptions && it.priceOptions.length) return it.priceOptions.length>1 ? money(Math.min(...it.priceOptions))+'~'+money(Math.max(...it.priceOptions)) : money(it.priceOptions[0]);
+  const h=it.priceHot, i=it.priceIced;
+  if (h!=null && i!=null) return h===i ? money(h) : '熱'+money(h)+' / 冰'+money(i);
+  if (h!=null) return '熱'+money(h);
+  if (i!=null) return '冰'+money(i);
+  return money(it.priceSingle||0);
+}
+function drawTabs(){
+  tabs.innerHTML='';
+  MENU.categories.forEach(c=>{
+    const b=document.createElement('button');
+    b.className='tab'+(c===cat?' on':''); b.textContent=c;
+    b.onclick=()=>{cat=c;drawTabs();drawGrid();};
+    tabs.appendChild(b);
+  });
+}
+function drawGrid(){
+  grid.innerHTML='';
+  MENU.items.filter(i=>i.category===cat).forEach(it=>{
+    const d=document.createElement('div');
+    d.className='card';
+    d.innerHTML='<div class="n">'+esc(it.name)+'</div><div class="p">'+priceLabel(it)+'</div>';
+    d.onclick=()=>openItem(it);
+    grid.appendChild(d);
+  });
+}
+function openItem(it){
+  cur=it;
+  sel={temp: it.priceHot!=null? '熱' : (it.priceIced!=null?'冰':null), sweet:'正常', po: it.priceOptions&&it.priceOptions.length? it.priceOptions[0]:null};
+  dname.textContent=it.name;
+  renderDlg();
+  dlg.showModal();
+}
+function curPrice(){
+  if(!cur) return 0;
+  if(sel.po!=null) return sel.po;
+  if(sel.temp==='熱') return cur.priceHot ?? cur.priceSingle ?? 0;
+  if(sel.temp==='冰') return cur.priceIced ?? cur.priceSingle ?? 0;
+  return cur.priceSingle ?? 0;
+}
+function renderDlg(){
+  let h='';
+  if(cur.priceHot!=null && cur.priceIced!=null){
+    h+='<div class="lbl">溫度</div><div class="opt">';
+    [['熱',cur.priceHot],['冰',cur.priceIced]].forEach(pair=>{
+      h+='<button class="'+(sel.temp===pair[0]?'on':'')+'" onclick="sel.temp=\''+pair[0]+'\';renderDlg()">'+pair[0]+' '+money(pair[1])+'</button>';
+    });
+    h+='</div>';
+  }
+  if(cur.sweetnessOption){
+    h+='<div class="lbl">甜度</div><div class="opt">';
+    ['正常','半糖','無糖'].forEach(s=>{ h+='<button class="'+(sel.sweet===s?'on':'')+'" onclick="sel.sweet=\''+s+'\';renderDlg()">'+s+'</button>'; });
+    h+='</div>';
+  }
+  if(cur.priceOptions && cur.priceOptions.length){
+    h+='<div class="lbl">價格選項</div><div class="opt">';
+    cur.priceOptions.forEach(p=>{ h+='<button class="'+(sel.po===p?'on':'')+'" onclick="sel.po='+p+';renderDlg()">'+money(p)+'</button>'; });
+    h+='</div>';
+  }
+  h+='<div style="text-align:right;font-size:20px;font-weight:700;color:var(--brown)">'+money(curPrice())+'</div>';
+  dbody.innerHTML=h;
+}
+dadd.onclick=()=>{
+  const opts=[]; if(sel.temp) opts.push(sel.temp); if(cur.sweetnessOption) opts.push(sel.sweet);
+  const key=cur.id+'|'+opts.join('/')+'|'+curPrice();
+  const ex=cart.find(c=>c.key===key);
+  if(ex) ex.qty++;
+  else cart.push({key:key, id:cur.id, name:cur.name, opts:opts.join(' / '), price:curPrice(), qty:1, temp:sel.temp, sweet:cur.sweetnessOption?sel.sweet:null, po:sel.po});
+  dlg.close(); drawCart();
+};
+function drawCart(){
+  cartEl.style.display = cart.length? 'block':'none';
+  clist.innerHTML='';
+  cart.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='ci';
+    d.innerHTML='<div class="t">'+esc(c.name)+(c.opts?' <span class="o">'+esc(c.opts)+'</span>':'')+'</div><button>−</button><span style="width:28px;text-align:center">'+c.qty+'</span><button>＋</button><span style="width:64px;text-align:right;font-weight:600">'+money(c.price*c.qty)+'</span>';
+    const btns=d.querySelectorAll('button');
+    btns[0].onclick=()=>{ c.qty--; if(c.qty<=0) cart=cart.filter(x=>x!==c); drawCart(); };
+    btns[1].onclick=()=>{ c.qty++; drawCart(); };
+    clist.appendChild(d);
+  });
+  totalEl.textContent=money(cart.reduce((s,c)=>s+c.price*c.qty,0));
+}
+async function sendOrder(){
+  if(!cart.length) return;
+  sendBtn.disabled=true;
+  try{
+    const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:SHOP_KEY,lines:cart.map(c=>({itemId:c.id,qty:c.qty,temp:c.temp,sweet:c.sweet,po:c.po}))})});
+    const j=await r.json();
+    if(j.ok){ document.getElementById('done').style.display='flex'; }
+    else { alert('送出失敗：'+(j.error||'')); sendBtn.disabled=false; }
+  }catch(e){ alert('連線失敗，請再試一次'); sendBtn.disabled=false; }
+}
+drawTabs(); drawGrid();
+</script>
+</body>
+</html>
