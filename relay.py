@@ -76,6 +76,17 @@ def resolve_lines(raw_lines):
     return out
 
 
+class QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        import sys
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -148,6 +159,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server = QuietServer(("0.0.0.0", PORT), Handler)
     print(f"WONDER COFFEE relay on :{PORT} (key {'set' if SHOP_KEY else 'open'})", flush=True)
     server.serve_forever()
