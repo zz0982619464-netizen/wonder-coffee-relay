@@ -59,7 +59,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <li>餐後結帳、餐後結帳、餐後結帳</li>
     <li>狗狗是大力，可以摸，嚴禁抱狗！</li>
   </ol>
-  <button onclick="document.getElementById('notice').style.display='none'">開始點餐</button>
+  <button onclick="startOrder()">開始點餐</button>
   <p style="font-size:13px;color:#8d7b70;margin-top:10px">點餐完成後，請於離開前至櫃檯結帳。</p>
 </div>
 <header>WONDER COFFEE <small>線上點餐</small></header>
@@ -89,9 +89,30 @@ const dname = document.getElementById('dname');
 const dbody = document.getElementById('dbody');
 const dadd = document.getElementById('dadd');
 let cat = MENU.categories[0] || '';
+const NOTICE_TAB = '店內須知';
+const TABS = [NOTICE_TAB].concat(MENU.categories);
 let cart = [];
 let cur = null;
 let sel = {temp:null,sweet:'正常',po:null};
+function startOrder(){
+  document.getElementById('notice').style.display='none';
+  cat = MENU.categories[0] || '';
+  drawTabs(); drawGrid();
+}
+function noticeHtml(){
+  const rules = [
+    '低消每人「一杯飲品」，禁帶外食。',
+    '本店一人作業，如有遺漏，可善意提醒。',
+    '勿擅自移動座位，人數有變請提早告知。',
+    '本店「客滿」用餐時間 2 小時。',
+    '餐後結帳、餐後結帳、餐後結帳',
+    '狗狗是大力，可以摸，嚴禁抱狗！'
+  ];
+  return '<h2 style="color:var(--brown);margin:4px 0 10px">店內須知</h2>' +
+    '<ol style="line-height:1.9;font-size:15px;padding-left:22px;margin:0">' +
+    rules.map(r => '<li>'+esc(r)+'</li>').join('') +
+    '</ol>';
+}
 function money(n){ return '$' + n; }
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function priceLabel(it){
@@ -104,7 +125,7 @@ function priceLabel(it){
 }
 function drawTabs(){
   tabs.innerHTML='';
-  MENU.categories.forEach(c=>{
+  TABS.forEach(c=>{
     const b=document.createElement('button');
     b.className='tab'+(c===cat?' on':''); b.textContent=c;
     b.onclick=()=>{cat=c;drawTabs();drawGrid();};
@@ -113,6 +134,16 @@ function drawTabs(){
 }
 function drawGrid(){
   grid.innerHTML='';
+  if (cat === NOTICE_TAB) {
+    const box = document.createElement('div');
+    box.style.gridColumn = '1 / -1';
+    box.style.background = '#fff';
+    box.style.borderRadius = '12px';
+    box.style.padding = '14px';
+    box.innerHTML = noticeHtml();
+    grid.appendChild(box);
+    return;
+  }
   MENU.items.filter(i=>i.category===cat).forEach(it=>{
     const d=document.createElement('div');
     d.className='card';
@@ -200,10 +231,10 @@ grid.addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - touchX;
   touchX = null;
   if (Math.abs(dx) < 60) return;
-  const idx = MENU.categories.indexOf(cat);
+  const idx = TABS.indexOf(cat);
   const next = dx < 0 ? idx + 1 : idx - 1;
-  if (next >= 0 && next < MENU.categories.length) {
-    cat = MENU.categories[next];
+  if (next >= 0 && next < TABS.length) {
+    cat = TABS[next];
     drawTabs(); drawGrid();
   }
 }, {passive:true});
