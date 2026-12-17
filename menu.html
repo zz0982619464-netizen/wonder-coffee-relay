@@ -28,9 +28,9 @@ header small{font-weight:400;font-size:12px;opacity:.8;letter-spacing:0}
 #total{font-size:20px;font-weight:700;color:var(--brown);flex:1}
 #send{background:var(--brown);color:#fff;border:none;border-radius:12px;padding:12px 22px;font-size:16px;font-weight:700}
 #send:disabled{opacity:.5}
-dialog{border:none;border-radius:14px;padding:0;width:min(92vw,420px)}
+dialog{border:none;border-radius:14px;padding:0;width:min(92vw,420px);max-height:88vh}
 dialog::backdrop{background:rgba(0,0,0,.4)}
-.dlg{padding:16px}
+.dlg{padding:16px;max-height:88vh;overflow-y:auto}
 .dlg h3{margin:0 0 12px;font-size:18px}
 .opt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .opt button{flex:1;min-width:70px;padding:10px 8px;border-radius:10px;border:1px solid #ddd;background:#fff;font-size:15px;color:#241A15}
@@ -57,7 +57,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   <div id="dbody"></div>
   <div class="actions"><button class="no" onclick="dlg.close()">取消</button><button class="ok" id="dadd">加入訂單</button></div>
 </div></dialog>
-<div id="done"><div><div class="big">☕</div><h2>訂單已送出！</h2><p>請稍候，店員確認後會為你結帳。</p><button onclick="location.reload()" style="margin-top:12px;padding:10px 20px;border-radius:10px;border:none;background:#5D4037;color:#fff;font-size:16px">再點一杯</button></div></div>
+<div id="done"><div><div class="big">☕</div><h2>訂單已送出！</h2><p>謝謝點餐，店小二製作中，請於離開前結帳</p><button onclick="location.reload()" style="margin-top:12px;padding:10px 20px;border-radius:10px;border:none;background:#5D4037;color:#fff;font-size:16px">再點一杯</button></div></div>
 <script>
 const MENU = __MENU_JSON__;
 const SHOP_KEY = '__SHOP_KEY__';
@@ -161,6 +161,8 @@ function drawCart(){
     clist.appendChild(d);
   });
   totalEl.textContent=money(cart.reduce((s,c)=>s+c.price*c.qty,0));
+  // 讓底部購物車不遮住菜單內容
+  grid.style.paddingBottom = (cart.length ? cartEl.offsetHeight + 24 : 24) + 'px';
 }
 async function sendOrder(){
   if(!cart.length) return;
