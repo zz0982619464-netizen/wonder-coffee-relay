@@ -13,6 +13,7 @@ POS App 會：
 """
 import json
 import os
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,11 +22,30 @@ from urllib.parse import parse_qs, urlparse
 PORT = int(os.environ.get("PORT", "8090"))
 SHOP_KEY = os.environ.get("SHOP_KEY", "")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATE_FILE = os.path.join(tempfile.gettempdir(), "wonder_relay_state.json")
 
 lock = threading.Lock()
 menu = {"categories": [], "items": []}
 orders = []
-next_order_id = 1
+
+
+def load_state():
+    global menu, orders
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        menu = data.get("menu") or menu
+        orders = data.get("orders") or []
+    except Exception:
+        pass
+
+
+def save_state():
+    try:
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump({"menu": menu, "orders": orders}, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 
 def prune():
@@ -126,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"ok": False, "error": "not found"}, 404)
 
     def do_POST(self):
-        global menu, orders, next_order_id
+        global menu, orders
         path = urlparse(self.path).path
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
@@ -139,26 +159,30 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/menu":
             with lock:
                 menu = {"categories": body.get("categories") or [], "items": body.get("items") or []}
+                save_state()
             return self._json({"ok": True})
         if path == "/api/order":
             lines = resolve_lines(body.get("lines") or [])
             if not lines:
-                return self._json({"ok": False, "error": "沒有有效品項"}, 400)
+                return self._json({"ok": False, "error": "沒有有效品項（菜單可能尚未同步）"}, 400)
             with lock:
                 prune()
-                o = {"id": next_order_id, "createdAt": int(time.time() * 1000), "lines": lines}
-                next_order_id += 1
+                # 用時間戳當編號：服務重啟後也不會與舊訂單重複
+                o = {"id": int(time.time() * 1000), "createdAt": int(time.time() * 1000), "lines": lines}
                 orders.append(o)
+                save_state()
             return self._json({"ok": True, "orderId": o["id"]})
         if path == "/api/ack":
             ids = set(body.get("ids") or [])
             with lock:
                 orders = [o for o in orders if o["id"] not in ids]
+                save_state()
             return self._json({"ok": True})
         return self._json({"ok": False, "error": "not found"}, 404)
 
 
 if __name__ == "__main__":
+    load_state()
     server = QuietServer(("0.0.0.0", PORT), Handler)
     print(f"WONDER COFFEE relay on :{PORT} (key {'set' if SHOP_KEY else 'open'})", flush=True)
     server.serve_forever()
