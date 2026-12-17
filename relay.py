@@ -48,6 +48,14 @@ def save_state():
         pass
 
 
+def normalize_pickup(body):
+    try:
+        minutes = max(0, min(240, int(body.get("pickupMinutes") or 0)))
+    except Exception:
+        minutes = 0
+    return int(time.time() * 1000) + minutes * 60000 if minutes > 0 else None
+
+
 def prune():
     global orders
     cutoff = time.time() * 1000 - 24 * 3600 * 1000
@@ -167,8 +175,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "沒有有效品項（菜單可能尚未同步）"}, 400)
             with lock:
                 prune()
+                now = int(time.time() * 1000)
                 # 用時間戳當編號：服務重啟後也不會與舊訂單重複
-                o = {"id": int(time.time() * 1000), "createdAt": int(time.time() * 1000), "lines": lines}
+                o = {"id": now, "createdAt": now, "pickupAt": normalize_pickup(body), "lines": lines}
                 orders.append(o)
                 save_state()
             return self._json({"ok": True, "orderId": o["id"]})
