@@ -68,6 +68,13 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 <div id="cart">
   <div class="list" id="clist"></div>
   <div class="row" style="margin-bottom:8px">
+    <span style="font-size:14px;color:#8d7b70;flex:0 0 auto">用餐方式</span>
+    <select id="dining" style="flex:1;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:15px;background:#fff">
+      <option value="內用">內用</option>
+      <option value="外帶">外帶</option>
+    </select>
+  </div>
+  <div class="row" style="margin-bottom:8px">
     <span style="font-size:14px;color:#8d7b70;flex:0 0 auto">取餐時間</span>
     <select id="pickup" style="flex:1;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:15px;background:#fff">
       <option value="0">立即取餐</option>
@@ -241,7 +248,7 @@ async function sendOrder(){
   sendBtn.disabled=true;
   const pickupMinutes = parseInt(document.getElementById('pickup').value || '0', 10);
   try{
-    const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:SHOP_KEY,pickupMinutes:pickupMinutes,lines:cart.map(c=>({itemId:c.id,qty:c.qty,temp:c.temp,sweet:c.sweet,po:c.po}))})});
+    const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:SHOP_KEY,pickupMinutes:pickupMinutes,diningType:document.getElementById('dining').value,lines:cart.map(c=>({itemId:c.id,qty:c.qty,temp:c.temp,sweet:c.sweet,po:c.po}))})});
     const j=await r.json();
     if(j.ok){
       const t = new Date(Date.now() + pickupMinutes * 60000);
