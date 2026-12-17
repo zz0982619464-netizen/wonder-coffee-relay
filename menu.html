@@ -42,9 +42,26 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 .lbl{font-size:13px;color:#8d7b70;margin:8px 0 4px}
 #done{position:fixed;inset:0;background:var(--cream);display:none;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:30}
 #done .big{font-size:64px}
+#notice{position:fixed;inset:0;background:var(--cream);z-index:40;display:flex;flex-direction:column;padding:24px;overflow-y:auto}
+#notice h2{color:var(--brown);margin:8px 0 12px;font-size:22px}
+#notice ol{line-height:1.9;font-size:15px;padding-left:22px;margin:0 0 18px}
+#notice button{padding:14px;border-radius:12px;border:none;background:var(--brown);color:#fff;font-size:17px;font-weight:700;flex:0 0 auto}
 </style>
 </head>
 <body>
+<div id="notice">
+  <h2>店內須知</h2>
+  <ol>
+    <li>低消每人「一杯飲品」，禁帶外食。</li>
+    <li>本店一人作業，如有遺漏，可善意提醒。</li>
+    <li>勿擅自移動座位，人數有變請提早告知。</li>
+    <li>本店「客滿」用餐時間 2 小時。</li>
+    <li>餐後結帳、餐後結帳、餐後結帳</li>
+    <li>狗狗是大力，可以摸，嚴禁抱狗！</li>
+  </ol>
+  <button onclick="document.getElementById('notice').style.display='none'">開始點餐</button>
+  <p style="font-size:13px;color:#8d7b70;margin-top:10px">點餐完成後，請於離開前至櫃檯結帳。</p>
+</div>
 <header>WONDER COFFEE <small>線上點餐</small></header>
 <div class="tabs" id="tabs"></div>
 <div class="grid" id="grid"></div>
@@ -175,6 +192,21 @@ async function sendOrder(){
   }catch(e){ alert('連線失敗，請再試一次'); sendBtn.disabled=false; }
 }
 drawTabs(); drawGrid();
+// 左右滑動切換分類
+let touchX = null;
+grid.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, {passive:true});
+grid.addEventListener('touchend', e => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  touchX = null;
+  if (Math.abs(dx) < 60) return;
+  const idx = MENU.categories.indexOf(cat);
+  const next = dx < 0 ? idx + 1 : idx - 1;
+  if (next >= 0 && next < MENU.categories.length) {
+    cat = MENU.categories[next];
+    drawTabs(); drawGrid();
+  }
+}, {passive:true});
 </script>
 </body>
 </html>
