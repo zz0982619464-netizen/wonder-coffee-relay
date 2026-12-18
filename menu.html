@@ -111,7 +111,8 @@ const dbody = document.getElementById('dbody');
 const dadd = document.getElementById('dadd');
 let cat = MENU.categories[0] || '';
 const NOTICE_TAB = '店內須知';
-const TABS = [NOTICE_TAB].concat(MENU.categories);
+const MY_TAB = '我的訂單';
+const TABS = [NOTICE_TAB, MY_TAB].concat(MENU.categories);
 let cart = [];
 let cur = null;
 let sel = {temp:null,sweet:'正常',po:null};
@@ -171,8 +172,7 @@ function confirmDining(){
   cat = MENU.categories[0] || '';
   drawTabs(); drawGrid();
 }
-function noticeHtml(){
-  const rules = [
+function noticeHtml(){  const rules = [
     '低消每人「一杯飲品」，禁帶外食。',
     '本店一人作業，如有遺漏，可善意提醒。',
     '勿擅自移動座位，人數有變請提早告知。',
@@ -195,6 +195,35 @@ function priceLabel(it){
   if (i!=null) return '冰'+money(i);
   return money(it.priceSingle||0);
 }
+function myOrders(){ try { return JSON.parse(localStorage.getItem('wc_orders') || '[]'); } catch(e) { return []; } }
+function saveMyOrder(o){ const list = myOrders(); list.unshift(o); localStorage.setItem('wc_orders', JSON.stringify(list.slice(0,10))); }
+function drawMyOrders(box){
+  box.style.gridColumn = '1 / -1';
+  box.style.background = '#fff';
+  box.style.borderRadius = '12px';
+  box.style.padding = '14px';
+  const list = myOrders();
+  if (!list.length) { box.innerHTML = '<h2 style="color:var(--brown);margin:4px 0 10px">我的訂單</h2><p style="color:#8d7b70;font-size:14px">這個瀏覽器還沒有點過餐。</p>'; return; }
+  box.innerHTML = '<h2 style="color:var(--brown);margin:4px 0 10px">我的訂單</h2>' + list.map(o =>
+    '<div style="border:1px solid #eadfce;border-radius:10px;padding:10px;margin-bottom:8px">'
+    + '<div style="display:flex;justify-content:space-between;font-size:13px;color:#8d7b70">'
+    + '<span>' + esc(o.time || '') + (o.dining ? ' · ' + esc(o.dining) : '') + (o.pickup ? ' · ' + esc(o.pickup) : '') + '</span>'
+    + '<span class="st" data-id="' + (o.id || '') + '">' + (o.id ? '查詢中…' : '已送出') + '</span>'
+    + '</div>'
+    + (o.lines || []).map(l => '<div style="font-size:14px;margin-top:4px">' + esc(l.name) + (l.opts ? '（' + esc(l.opts) + '）' : '') + ' x' + l.qty
+        + '<span style="float:right">' + money(l.price * l.qty) + '</span></div>').join('')
+    + '<div style="text-align:right;font-weight:700;color:var(--brown);margin-top:4px">' + money(o.total || 0) + '</div>'
+    + '</div>'
+  ).join('');
+  list.forEach(o => {
+    if (!o.id) return;
+    fetch('/api/order-status?id=' + o.id + '&key=' + encodeURIComponent(SHOP_KEY)).then(r => r.json()).then(j => {
+      const el = box.querySelector('.st[data-id="' + o.id + '"]');
+      if (el && j.ok) el.textContent = j.open ? '製作中' : '已處理';
+    }).catch(() => {});
+  });
+}
+
 function drawTabs(){
   tabs.innerHTML='';
   TABS.forEach(c=>{
@@ -213,6 +242,12 @@ function drawGrid(){
     box.style.borderRadius = '12px';
     box.style.padding = '14px';
     box.innerHTML = noticeHtml();
+    grid.appendChild(box);
+    return;
+  }
+  if (cat === MY_TAB) {
+    const box = document.createElement('div');
+    drawMyOrders(box);
     grid.appendChild(box);
     return;
   }
@@ -312,6 +347,14 @@ async function sendOrder(){
     const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(j.ok){
+      saveMyOrder({
+        id: j.orderId || null,
+        time: new Date().toLocaleTimeString('zh-TW', {hour:'2-digit',minute:'2-digit'}),
+        dining: dining,
+        pickup: dining==='外帶' ? (pickupMin === -1 ? pickupNote : (pickupMin > 0 ? pickupMin + ' 分鐘後' : '立即')) : '',
+        lines: cart.map(c => ({name: c.name, opts: c.opts, qty: c.qty, price: c.price})),
+        total: cart.reduce((s,c) => s + c.price * c.qty, 0)
+      });
       if(dining==='外帶'){
         if (pickupMin === -1) {
           document.getElementById('donetime').textContent = '取餐時間：' + pickupNote;

@@ -148,6 +148,16 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 prune()
                 return self._json({"ok": True, "orders": orders})
+        if path == "/api/order-status":
+            if SHOP_KEY and qs.get("key", [""])[0] != SHOP_KEY:
+                return self._json({"ok": False, "error": "bad key"}, 403)
+            try:
+                oid = int(qs.get("id", ["0"])[0] or 0)
+            except Exception:
+                oid = 0
+            with lock:
+                exists = any(o["id"] == oid for o in orders)
+            return self._json({"ok": True, "open": exists})
         if path == "/api/sync/pull":
             if SHOP_KEY and qs.get("key", [""])[0] != SHOP_KEY:
                 return self._json({"ok": False, "error": "bad key"}, 403)
