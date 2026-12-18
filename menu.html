@@ -16,6 +16,7 @@ header small{font-weight:400;font-size:12px;opacity:.8;letter-spacing:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 160px}
 .card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer}
 .card:active{transform:scale(.98)}
+.card.off{opacity:.45}
 .card .n{font-weight:600;font-size:16px;min-height:44px}
 .card .p{color:var(--brown);font-size:14px;margin-top:6px}
 #cart{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -4px 16px rgba(0,0,0,.12);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:none;z-index:20}
@@ -139,10 +140,12 @@ function pickDining(v){
       + '<button class="go" onclick="confirmDining()">開始點餐</button>';
   } else if (dining === '外帶') {
     f.innerHTML = '<div class="lbl2">名字</div><input id="nameInput" value="' + esc(label) + '" placeholder="怎麼稱呼你？">'
-      + '<div class="lbl2">電話</div><input id="phoneInput" inputmode="tel" value="' + esc(phone) + '" placeholder="09xx-xxx-xxx">'
-      + '<div class="lbl2">取餐時間</div><select id="pickupSel"><option value="0">立即</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option><option value="60">60 分鐘</option></select>'
-      + '<div class="lbl2">備註（選填）</div><input id="noteInput" value="' + esc(pickupNote) + '">'
+      + '<div class="lbl2">電話（10 碼）</div><input id="phoneInput" inputmode="numeric" maxlength="10" value="' + esc(phone) + '" placeholder="0912345678">'
+      + '<div class="lbl2">取餐時間</div><select id="pickupSel"><option value="0">立即</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option><option value="60">60 分鐘</option><option value="-1">其他時間（填備註）</option></select>'
+      + '<div class="lbl2">備註（選填）</div><input id="noteInput" value="' + esc(pickupNote) + '" placeholder="例如：少冰、趕時間">'
       + '<button class="go" onclick="confirmDining()">開始點餐</button>';
+    const ph = document.getElementById('phoneInput');
+    ph.addEventListener('input', () => { ph.value = ph.value.replace(/\D/g, '').slice(0, 10); });
   } else {
     f.innerHTML = '';
   }
@@ -159,6 +162,7 @@ function confirmDining(){
     phone = (document.getElementById('phoneInput').value || '').trim();
     pickupMin = parseInt(document.getElementById('pickupSel').value || '0', 10);
     pickupNote = (document.getElementById('noteInput').value || '').trim();
+    if (pickupMin === -1 && !pickupNote) { alert('請在備註填寫想要的取餐時間'); return; }
   } else {
     alert('請先選擇內用或外帶');
     return;
@@ -228,7 +232,12 @@ function drawGrid(){
     const d=document.createElement('div');
     d.className='card';
     d.innerHTML='<div class="n">'+esc(it.name)+'</div><div class="p">'+priceLabel(it)+'</div>';
-    d.onclick=()=>openItem(it);
+    if (dining === '外帶' && it.dineInOnly) {
+      d.classList.add('off');
+      d.onclick=()=>alert('此品項僅限內用');
+    } else {
+      d.onclick=()=>openItem(it);
+    }
     grid.appendChild(d);
   });
 }
@@ -297,16 +306,20 @@ async function sendOrder(){
   sendBtn.disabled=true;
   const body={key:SHOP_KEY,diningType:dining,customerLabel:label,phone:phone,pickupNote:pickupNote,
     lines:cart.map(c=>({itemId:c.id,qty:c.qty,temp:c.temp,sweet:c.sweet,po:c.po}))};
-  if(dining==='外帶') body.pickupMinutes=pickupMin;
+  if(dining==='外帶') body.pickupMinutes = pickupMin > 0 ? pickupMin : 0;
   try{
     const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(j.ok){
       if(dining==='外帶'){
-        const t = new Date(Date.now() + pickupMin * 60000);
-        document.getElementById('donetime').textContent = pickupMin > 0
-          ? '取餐時間：' + String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0')
-          : '立即取餐';
+        if (pickupMin === -1) {
+          document.getElementById('donetime').textContent = '取餐時間：' + pickupNote;
+        } else {
+          const t = new Date(Date.now() + pickupMin * 60000);
+          document.getElementById('donetime').textContent = pickupMin > 0
+            ? '取餐時間：' + String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0')
+            : '立即取餐';
+        }
       } else {
         document.getElementById('donetime').textContent = '內用 · 請於離開前至櫃檯結帳';
       }
