@@ -27,15 +27,18 @@ STATE_FILE = os.path.join(tempfile.gettempdir(), "wonder_relay_state.json")
 lock = threading.Lock()
 menu = {"categories": [], "items": []}
 orders = []
+# 跨裝置同步：sync["tables"][tableName][uuid] = {"seq": n, "data": row}
+sync = {"seq": 0, "tables": {}}
 
 
 def load_state():
-    global menu, orders
+    global menu, orders, sync
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
             data = json.load(f)
         menu = data.get("menu") or menu
         orders = data.get("orders") or []
+        sync = data.get("sync") or sync
     except Exception:
         pass
 
@@ -43,7 +46,7 @@ def load_state():
 def save_state():
     try:
         with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump({"menu": menu, "orders": orders}, f, ensure_ascii=False)
+            json.dump({"menu": menu, "orders": orders, "sync": sync}, f, ensure_ascii=False)
     except Exception:
         pass
 
@@ -145,6 +148,20 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 prune()
                 return self._json({"ok": True, "orders": orders})
+        if path == "/api/sync/pull":
+            if SHOP_KEY and qs.get("key", [""])[0] != SHOP_KEY:
+                return self._json({"ok": False, "error": "bad key"}, 403)
+            try:
+                since = int(qs.get("since", ["0"])[0] or 0)
+            except Exception:
+                since = 0
+            with lock:
+                out = {}
+                for name, bucket in sync["tables"].items():
+                    rows = [v["data"] for v in bucket.values() if v["seq"] > since]
+                    if rows:
+                        out[name] = rows
+                return self._json({"ok": True, "seq": sync["seq"], "tables": out})
         if path.startswith("/s/"):
             with lock:
                 m = json.dumps(menu, ensure_ascii=False)
@@ -182,6 +199,23 @@ class Handler(BaseHTTPRequestHandler):
                 orders.append(o)
                 save_state()
             return self._json({"ok": True, "orderId": o["id"]})
+        if path == "/api/sync/push":
+            tables = body.get("tables") or {}
+            with lock:
+                for name, rows in tables.items():
+                    bucket = sync["tables"].setdefault(str(name), {})
+                    for row in (rows or [])[:20000]:
+                        uid = str(row.get("uuid") or "")
+                        if not uid:
+                            continue
+                        cur = bucket.get(uid)
+                        new_ts = int(row.get("updatedAt") or 0)
+                        old_ts = int((cur or {}).get("data", {}).get("updatedAt") or 0)
+                        if cur is None or new_ts > old_ts:
+                            sync["seq"] += 1
+                            bucket[uid] = {"seq": sync["seq"], "data": row}
+                save_state()
+            return self._json({"ok": True, "seq": sync["seq"]})
         if path == "/api/ack":
             ids = set(body.get("ids") or [])
             with lock:
