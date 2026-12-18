@@ -141,7 +141,7 @@ function pickDining(v){
     f.innerHTML = '<div class="lbl2">名字</div><input id="nameInput" value="' + esc(label) + '" placeholder="怎麼稱呼你？">'
       + '<div class="lbl2">電話</div><input id="phoneInput" inputmode="tel" value="' + esc(phone) + '" placeholder="09xx-xxx-xxx">'
       + '<div class="lbl2">取餐時間</div><select id="pickupSel"><option value="0">立即</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option><option value="60">60 分鐘</option></select>'
-      + '<div class="lbl2">備註（選填）</div><input id="noteInput" value="' + esc(pickupNote) + '" placeholder="例如：少冰、趕時間">'
+      + '<div class="lbl2">備註（選填）</div><input id="noteInput" value="' + esc(pickupNote) + '">'
       + '<button class="go" onclick="confirmDining()">開始點餐</button>';
   } else {
     f.innerHTML = '';
