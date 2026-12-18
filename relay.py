@@ -191,11 +191,16 @@ class Handler(BaseHTTPRequestHandler):
             if not lines:
                 return self._json({"ok": False, "error": "沒有有效品項（菜單可能尚未同步）"}, 400)
             dining = body.get("diningType") if body.get("diningType") in ("內用", "外帶") else "內用"
+            label = str(body.get("customerLabel") or "")[:30]
+            phone = str(body.get("phone") or "")[:20] if dining == "外帶" else ""
+            note = str(body.get("pickupNote") or "")[:50] if dining == "外帶" else ""
+            pickup = normalize_pickup(body) if dining == "外帶" else None
             with lock:
                 prune()
                 now = int(time.time() * 1000)
                 # 用時間戳當編號：服務重啟後也不會與舊訂單重複
-                o = {"id": now, "createdAt": now, "pickupAt": normalize_pickup(body), "diningType": dining, "lines": lines}
+                o = {"id": now, "createdAt": now, "pickupAt": pickup, "diningType": dining,
+                     "customerLabel": label, "phone": phone, "pickupNote": note, "lines": lines}
                 orders.append(o)
                 save_state()
             return self._json({"ok": True, "orderId": o["id"]})

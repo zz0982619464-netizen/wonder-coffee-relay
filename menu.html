@@ -46,6 +46,18 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 #notice h2{color:var(--brown);margin:8px 0 12px;font-size:22px}
 #notice ol{line-height:1.9;font-size:15px;padding-left:22px;margin:0 0 18px}
 #notice button{padding:14px;border-radius:12px;border:none;background:var(--brown);color:#fff;font-size:17px;font-weight:700;flex:0 0 auto}
+#notice button{padding:14px;border-radius:12px;border:none;background:var(--brown);color:#fff;font-size:17px;font-weight:700;flex:0 0 auto}
+#mode{position:fixed;inset:0;background:var(--cream);z-index:35;display:none;flex-direction:column;padding:24px;overflow-y:auto}
+#mode h2{color:var(--brown);margin:8px 0 16px;font-size:22px}
+#mode .big{display:flex;gap:12px;margin-bottom:14px}
+#mode .big button{flex:1;padding:22px 10px;border-radius:14px;border:2px solid var(--brown);background:#fff;color:var(--brown);font-size:20px;font-weight:700}
+#mode .big button.on{background:var(--brown);color:#fff}
+#mode .emojis{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+#mode .emojis button{font-size:28px;padding:6px 10px;border-radius:12px;border:2px solid #ddd;background:#fff}
+#mode .emojis button.on{border-color:var(--brown);background:#f5e9e0}
+#mode input,#mode select{padding:10px;border-radius:8px;border:1px solid #ddd;font-size:16px;background:#fff;margin-bottom:10px;width:100%;box-sizing:border-box}
+#mode .go{padding:14px;border-radius:12px;border:none;background:var(--brown);color:#fff;font-size:17px;font-weight:700;margin-top:6px}
+#mode .lbl2{font-size:14px;color:#8d7b70;margin:6px 0 4px}
 </style>
 </head>
 <body>
@@ -62,30 +74,19 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   <button onclick="startOrder()">開始點餐</button>
   <p style="font-size:13px;color:#8d7b70;margin-top:10px">點餐完成後，請於離開前至櫃檯結帳。</p>
 </div>
+<div id="mode">
+  <h2>用餐方式</h2>
+  <div class="big">
+    <button id="btnDine" onclick="pickDining('內用')">內用</button>
+    <button id="btnTake" onclick="pickDining('外帶')">外帶</button>
+  </div>
+  <div id="modeForm"></div>
+</div>
 <header>WONDER COFFEE <small>線上點餐</small></header>
 <div class="tabs" id="tabs"></div>
 <div class="grid" id="grid"></div>
 <div id="cart">
   <div class="list" id="clist"></div>
-  <div class="row" style="margin-bottom:8px">
-    <span style="font-size:14px;color:#8d7b70;flex:0 0 auto">用餐方式</span>
-    <select id="dining" style="flex:1;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:15px;background:#fff">
-      <option value="內用">內用</option>
-      <option value="外帶">外帶</option>
-    </select>
-  </div>
-  <div class="row" style="margin-bottom:8px">
-    <span style="font-size:14px;color:#8d7b70;flex:0 0 auto">取餐時間</span>
-    <select id="pickup" style="flex:1;padding:8px;border-radius:8px;border:1px solid #ddd;font-size:15px;background:#fff">
-      <option value="0">立即取餐</option>
-      <option value="15">15 分鐘後</option>
-      <option value="30">30 分鐘後</option>
-      <option value="45">45 分鐘後</option>
-      <option value="60">1 小時後</option>
-      <option value="90">1.5 小時後</option>
-      <option value="120">2 小時後</option>
-    </select>
-  </div>
   <div class="row"><div id="total">$0</div><button id="send" onclick="sendOrder()">送出訂單</button></div>
 </div>
 <dialog id="dlg"><div class="dlg">
@@ -113,8 +114,56 @@ const TABS = [NOTICE_TAB].concat(MENU.categories);
 let cart = [];
 let cur = null;
 let sel = {temp:null,sweet:'正常',po:null};
+// 用餐資訊（在開始點餐前設定）
+let dining = '';
+let label = '';
+let phone = '';
+let pickupMin = 0;
+let pickupNote = '';
+let pickedEmoji = '';
 function startOrder(){
   document.getElementById('notice').style.display='none';
+  document.getElementById('mode').style.display='flex';
+  pickDining('');
+}
+function pickDining(v){
+  if (v) dining = v;
+  document.getElementById('btnDine').className = dining==='內用' ? 'on' : '';
+  document.getElementById('btnTake').className = dining==='外帶' ? 'on' : '';
+  const f = document.getElementById('modeForm');
+  if (dining === '內用') {
+    f.innerHTML = '<div class="lbl2">選一個記號（或直接輸入名字）</div>'
+      + '<div class="emojis">' + ['🤡','👽','🐢','🦄','🦞','🐧','🐌'].map(e =>
+          '<button class="' + (pickedEmoji===e?'on':'') + '" onclick="pickedEmoji=\'' + e + '\';pickDining()">' + e + '</button>').join('') + '</div>'
+      + '<div class="lbl2">名字（選填）</div><input id="nameInput" value="' + esc(label) + '" placeholder="例如：小明">'
+      + '<button class="go" onclick="confirmDining()">開始點餐</button>';
+  } else if (dining === '外帶') {
+    f.innerHTML = '<div class="lbl2">名字</div><input id="nameInput" value="' + esc(label) + '" placeholder="怎麼稱呼你？">'
+      + '<div class="lbl2">電話</div><input id="phoneInput" inputmode="tel" value="' + esc(phone) + '" placeholder="09xx-xxx-xxx">'
+      + '<div class="lbl2">取餐時間</div><select id="pickupSel"><option value="0">立即</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option><option value="60">60 分鐘</option></select>'
+      + '<div class="lbl2">備註（選填）</div><input id="noteInput" value="' + esc(pickupNote) + '" placeholder="例如：少冰、趕時間">'
+      + '<button class="go" onclick="confirmDining()">開始點餐</button>';
+  } else {
+    f.innerHTML = '';
+  }
+}
+function confirmDining(){
+  if (dining === '內用') {
+    const n = (document.getElementById('nameInput').value || '').trim();
+    label = (pickedEmoji ? pickedEmoji + ' ' : '') + n;
+    if (!label) { alert('請選一個記號或輸入名字'); return; }
+  } else if (dining === '外帶') {
+    const n = (document.getElementById('nameInput').value || '').trim();
+    if (!n) { alert('請輸入名字'); return; }
+    label = n;
+    phone = (document.getElementById('phoneInput').value || '').trim();
+    pickupMin = parseInt(document.getElementById('pickupSel').value || '0', 10);
+    pickupNote = (document.getElementById('noteInput').value || '').trim();
+  } else {
+    alert('請先選擇內用或外帶');
+    return;
+  }
+  document.getElementById('mode').style.display='none';
   cat = MENU.categories[0] || '';
   drawTabs(); drawGrid();
 }
@@ -246,15 +295,21 @@ function drawCart(){
 async function sendOrder(){
   if(!cart.length) return;
   sendBtn.disabled=true;
-  const pickupMinutes = parseInt(document.getElementById('pickup').value || '0', 10);
+  const body={key:SHOP_KEY,diningType:dining,customerLabel:label,phone:phone,pickupNote:pickupNote,
+    lines:cart.map(c=>({itemId:c.id,qty:c.qty,temp:c.temp,sweet:c.sweet,po:c.po}))};
+  if(dining==='外帶') body.pickupMinutes=pickupMin;
   try{
-    const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:SHOP_KEY,pickupMinutes:pickupMinutes,diningType:document.getElementById('dining').value,lines:cart.map(c=>({itemId:c.id,qty:c.qty,temp:c.temp,sweet:c.sweet,po:c.po}))})});
+    const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(j.ok){
-      const t = new Date(Date.now() + pickupMinutes * 60000);
-      document.getElementById('donetime').textContent = pickupMinutes > 0
-        ? '取餐時間：' + String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0')
-        : '立即取餐';
+      if(dining==='外帶'){
+        const t = new Date(Date.now() + pickupMin * 60000);
+        document.getElementById('donetime').textContent = pickupMin > 0
+          ? '取餐時間：' + String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0')
+          : '立即取餐';
+      } else {
+        document.getElementById('donetime').textContent = '內用 · 請於離開前至櫃檯結帳';
+      }
       document.getElementById('done').style.display='flex';
     }
     else { alert('送出失敗：'+(j.error||'')); sendBtn.disabled=false; }
