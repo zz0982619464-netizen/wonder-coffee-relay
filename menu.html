@@ -142,7 +142,7 @@ function pickDining(v){
     f.innerHTML = '<div class="lbl2">名字</div><input id="nameInput" value="' + esc(label) + '" placeholder="怎麼稱呼你？">'
       + '<div class="lbl2">電話（10 碼）</div><input id="phoneInput" inputmode="numeric" maxlength="10" value="' + esc(phone) + '" placeholder="0912345678">'
       + '<div class="lbl2">取餐時間</div><select id="pickupSel"><option value="0">立即</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="45">45 分鐘</option><option value="60">60 分鐘</option><option value="-1">其他時間（填備註）</option></select>'
-      + '<div class="lbl2">備註（選填）</div><input id="noteInput" value="' + esc(pickupNote) + '" placeholder="例如：少冰、趕時間">'
+      + '<div class="lbl2">備註（選填）</div><input id="noteInput" value="' + esc(pickupNote) + '" placeholder="">'
       + '<button class="go" onclick="confirmDining()">開始點餐</button>';
     const ph = document.getElementById('phoneInput');
     ph.addEventListener('input', () => { ph.value = ph.value.replace(/\D/g, '').slice(0, 10); });
@@ -257,6 +257,7 @@ function curPrice(){
 }
 function renderDlg(){
   let h='';
+  if (cur.note) h+='<div style="background:#FFF4E0;color:#7A5A00;border-radius:8px;padding:8px 10px;font-size:14px;margin-bottom:10px;font-weight:600">⏱ '+esc(cur.note)+'</div>';
   if(cur.priceHot!=null && cur.priceIced!=null){
     h+='<div class="lbl">溫度</div><div class="opt">';
     [['熱',cur.priceHot],['冰',cur.priceIced]].forEach(pair=>{
