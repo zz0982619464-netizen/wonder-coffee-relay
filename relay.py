@@ -172,6 +172,9 @@ class Handler(BaseHTTPRequestHandler):
                     if rows:
                         out[name] = rows
                 return self._json({"ok": True, "seq": sync["seq"], "tables": out})
+        if path == "/api/menu":
+            with lock:
+                return self._json({"ok": True, "menu": menu})
         if path.startswith("/s/"):
             with lock:
                 m = json.dumps(menu, ensure_ascii=False)
